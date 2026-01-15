@@ -1,4 +1,4 @@
-FROM arm64v8/debian:10
+FROM debian:10
 
 ENV MARIADB_VERSION=5.5.68
 ENV MARIADB_PREFIX=/usr/local/mysql
