@@ -1,57 +1,46 @@
-#!/bin/bash
+#!/bin/sh
 set -e
 
-# Inisialisasi database jika kosong
 if [ ! -d "/var/lib/mysql/mysql" ]; then
-    ${MARIADB_PREFIX}/scripts/mysql_install_db \
-        --user=mysql \
-        --basedir=${MARIADB_PREFIX} \
-        --datadir=/var/lib/mysql
+    echo "Initializing MariaDB data directory..."
+    mysql_install_db --user=mysql --datadir=/var/lib/mysql
 
-    mysqld_safe --datadir=/var/lib/mysql --skip-networking &
-    pid="$!"
+    mysqld --user=mysql --bootstrap <<EOF
+FLUSH PRIVILEGES;
 
-    # Tunggu server siap
-    for i in {30..0}; do
-        if mysqladmin ping &>/dev/null; then
-            break
-        fi
-        sleep 1
-    done
+-- ROOT
+$( [ "$MYSQL_ROOT_NO_PASSWORD" = "yes" ] && echo "
+ALTER USER 'root'@'localhost' IDENTIFIED BY '';
+CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED BY '';
+GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;
+" )
 
-    if [ "${MYSQL_ALLOW_EMPTY_PASSWORD}" = "yes" ]; then
-        echo "==> Root user tanpa password"
-        mysql -uroot <<-EOSQL
-            ALTER USER 'root'@'localhost' IDENTIFIED BY '';
-            GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;
-            FLUSH PRIVILEGES;
-EOSQL
-    else
-        echo "==> Set root password"
-        mysql -uroot <<-EOSQL
-            ALTER USER 'root'@'localhost' IDENTIFIED BY '${MYSQL_ROOT_PASSWORD}';
-            GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;
-            FLUSH PRIVILEGES;
-EOSQL
-    fi
+$( [ -n "$MYSQL_ROOT_PASSWORD" ] && [ "$MYSQL_ROOT_NO_PASSWORD" != "yes" ] && echo "
+ALTER USER 'root'@'localhost' IDENTIFIED BY '${MYSQL_ROOT_PASSWORD}';
+CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED BY '${MYSQL_ROOT_PASSWORD}';
+GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;
+" )
 
-    # Buat database & user tambahan jika ada
-    if [ -n "${MYSQL_DATABASE}" ]; then
-        mysql -uroot ${MYSQL_ROOT_PASSWORD:+-p$MYSQL_ROOT_PASSWORD} <<-EOSQL
-            CREATE DATABASE IF NOT EXISTS \`${MYSQL_DATABASE}\`;
-EOSQL
-    fi
+-- DATABASE
+$( [ -n "$MYSQL_DATABASE" ] && echo "
+CREATE DATABASE IF NOT EXISTS \`${MYSQL_DATABASE}\`;
+" )
 
-    if [ -n "${MYSQL_USER}" ] && [ -n "${MYSQL_PASSWORD}" ]; then
-        mysql -uroot ${MYSQL_ROOT_PASSWORD:+-p$MYSQL_ROOT_PASSWORD} <<-EOSQL
-            CREATE USER IF NOT EXISTS '${MYSQL_USER}'@'%' IDENTIFIED BY '${MYSQL_PASSWORD}';
-            GRANT ALL PRIVILEGES ON \`${MYSQL_DATABASE}\`.* TO '${MYSQL_USER}'@'%';
-            FLUSH PRIVILEGES;
-EOSQL
-    fi
+-- USER
+$( [ -n "$MYSQL_USER" ] && [ -n "$MYSQL_PASSWORD" ] && echo "
+CREATE USER IF NOT EXISTS '${MYSQL_USER}'@'%';
+ALTER USER '${MYSQL_USER}'@'%' IDENTIFIED BY '${MYSQL_PASSWORD}';
+" )
 
-    kill -s TERM "$pid"
-    wait "$pid"
+-- GRANT
+$( [ -n "$MYSQL_USER" ] && [ -n "$MYSQL_PASSWORD" ] && [ -n "$MYSQL_DATABASE" ] && echo "
+GRANT ALL PRIVILEGES ON \`${MYSQL_DATABASE}\`.* TO '${MYSQL_USER}'@'%';
+" )
+
+FLUSH PRIVILEGES;
+EOF
+
+    echo "MariaDB initialization complete."
 fi
 
 exec "$@"

@@ -117,3 +117,27 @@ docker exec -it mariadb55 mysql -uroot
 
 Image ini mendukung multi‑platform build (`linux/amd64` dan `linux/arm64`) sehingga bisa dijalankan di server x86_64 maupun ARM64.
 ```
+
+# Alpine
+## ▶️ Cara Pakai
+
+### Root pakai password
+
+```bash
+docker run -d \
+  -e MYSQL_ROOT_PASSWORD=secret \
+  -e MYSQL_DATABASE=appdb \
+  -e MYSQL_USER=app \
+  -e MYSQL_PASSWORD=apppass \
+  -p 3306:3306 \
+  weda90/mariadb:alpine-arm64
+```
+
+### Root tanpa password (legacy)
+
+```bash
+docker run -d \
+  -e MYSQL_ROOT_NO_PASSWORD=yes \
+  -p 3306:3306 \
+  weda90/mariadb:alpine-arm64
+```
